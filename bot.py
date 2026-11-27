@@ -30,7 +30,6 @@ async def random(update: Update, context: ContextTypes.DEFAULT_TYPE):
 
     prompt = load_prompt('random')
 
-    # chat_gpt.set_prompt(prompt)
     answer = await chat_gpt.send_question(prompt, "Дай факт")
     await send_text_buttons(update, context, answer,{
         "random_end": "Закінчити",
