@@ -39,6 +39,9 @@ async def random(update: Update, context: ContextTypes.DEFAULT_TYPE):
 
 
 async def random_buttons_query_handler(update: Update, context: ContextTypes.DEFAULT_TYPE):
+    if not update.callback_query :
+        return
+
     if update.callback_query.data == "random_end":
         await start(update, context)
     elif update.callback_query.data == "random_more":
