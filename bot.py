@@ -23,7 +23,7 @@ async def start(update: Update, context: ContextTypes.DEFAULT_TYPE):
     })
 
 
-chat_gpt = ChatGptService('ChatGPT TOKEN')
+chat_gpt = ChatGptService(credentials.GPT_API_KEY)
 app = ApplicationBuilder().token(credentials.TELEGRAM_TOKEN).build()
 
 # Зареєструвати обробник команди можна так:
