@@ -61,6 +61,30 @@ async def talk(update: Update, context: ContextTypes.DEFAULT_TYPE):
         "talk_hawking": "Стівен Гокінг \U0001F52C"
     })
 
+
+async def talk_buttons_query_handler(update: Update, context: ContextTypes.DEFAULT_TYPE):
+    if not update.callback_query:
+        return
+
+    await update.callback_query.answer()
+
+    query = update.callback_query.data
+
+    if query == "talk_cobain":
+        prompt = load_prompt("talk_cobain")
+    elif query == "talk_queen":
+        prompt = load_prompt("talk_queen")
+    elif query == "talk_tolkien":
+        prompt = load_prompt("talk_tolkien")
+    elif query == "talk_nietzsche":
+        prompt = load_prompt("talk_nietzsche")
+    elif query == "talk_hawking":
+        prompt = load_prompt("talk_hawking")
+    else:
+        return
+
+    chat_gpt.set_prompt(prompt)
+
 chat_gpt = ChatGptService(credentials.GPT_API_KEY)
 app = ApplicationBuilder().token(credentials.TELEGRAM_TOKEN).build()
 
@@ -72,5 +96,6 @@ app.add_handler(CommandHandler('talk', talk))
 
 # Зареєструвати обробник колбеку можна так:
 app.add_handler(CallbackQueryHandler(random_buttons_query_handler, pattern='^random_.*'))
+app.add_handler(CallbackQueryHandler(talk_buttons_query_handler, pattern='^talk_.*'))
 # app.add_handler(CallbackQueryHandler(default_callback_handler))
 app.run_polling()
