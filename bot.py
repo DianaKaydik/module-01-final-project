@@ -47,6 +47,20 @@ async def random_buttons_query_handler(update: Update, context: ContextTypes.DEF
         await random(update, context)
 
 
+# Додаємо команду /talk
+async def talk(update: Update, context: ContextTypes.DEFAULT_TYPE):
+    await send_image(update, context, 'talk')
+
+    text = load_message('talk')
+
+    await send_text_buttons(update, context, text, {
+        "talk_cobain": "Курт Кобейн \U0001F3B8",
+        "talk_queen": "Єлизавета II \U0001F451",
+        "talk_tolkien": "Джон Толкін \U0001F4D6",
+        "talk_nietzsche": "Фрідріх Ніцше \U0001F9E0",
+        "talk_hawking": "Стівен Гокінг \U0001F52C"
+    })
+
 chat_gpt = ChatGptService(credentials.GPT_API_KEY)
 app = ApplicationBuilder().token(credentials.TELEGRAM_TOKEN).build()
 
@@ -54,6 +68,7 @@ app = ApplicationBuilder().token(credentials.TELEGRAM_TOKEN).build()
 # app.add_handler(CommandHandler('command', handler_func))
 app.add_handler(CommandHandler('start', start))
 app.add_handler(CommandHandler('random', random))
+app.add_handler(CommandHandler('talk', talk))
 
 # Зареєструвати обробник колбеку можна так:
 app.add_handler(CallbackQueryHandler(random_buttons_query_handler, pattern='^random_.*'))
