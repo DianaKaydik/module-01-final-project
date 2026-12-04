@@ -1,5 +1,5 @@
 from telegram import Update
-from telegram.ext import ApplicationBuilder, CallbackQueryHandler, ContextTypes, CommandHandler
+from telegram.ext import ApplicationBuilder, CallbackQueryHandler, ContextTypes, CommandHandler, MessageHandler, filters
 
 from gpt import ChatGptService
 from util import (load_message, send_text, send_image, show_main_menu,
@@ -70,6 +70,11 @@ async def talk_buttons_query_handler(update: Update, context: ContextTypes.DEFAU
 
     query = update.callback_query.data
 
+    if query == "talk_end":
+        context.user_data['talk_active'] = False
+        await start(update, context)
+        return
+
     if query == "talk_cobain":
         prompt = load_prompt("talk_cobain")
     elif query == "talk_queen":
@@ -85,6 +90,22 @@ async def talk_buttons_query_handler(update: Update, context: ContextTypes.DEFAU
 
     chat_gpt.set_prompt(prompt)
 
+    context.user_data['talk_active'] = True
+    await send_image(update, context, query)
+
+
+async def talk_message_handler(update: Update, context: ContextTypes.DEFAULT_TYPE):
+    if not context.user_data.get('talk_active'):
+        return
+
+    user_message = update.message.text
+
+    answer = await chat_gpt.add_message(user_message)
+
+    await send_text_buttons(update, context, answer, {
+        "talk_end": "Закінчити"
+    })
+
 chat_gpt = ChatGptService(credentials.GPT_API_KEY)
 app = ApplicationBuilder().token(credentials.TELEGRAM_TOKEN).build()
 
@@ -98,4 +119,5 @@ app.add_handler(CommandHandler('talk', talk))
 app.add_handler(CallbackQueryHandler(random_buttons_query_handler, pattern='^random_.*'))
 app.add_handler(CallbackQueryHandler(talk_buttons_query_handler, pattern='^talk_.*'))
 # app.add_handler(CallbackQueryHandler(default_callback_handler))
+app.add_handler(MessageHandler(filters.TEXT & ~filters.COMMAND, talk_message_handler))
 app.run_polling()
