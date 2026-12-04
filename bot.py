@@ -1,5 +1,6 @@
 from telegram import Update
-from telegram.ext import ApplicationBuilder, CallbackQueryHandler, ContextTypes, CommandHandler, MessageHandler, filters
+from telegram.ext import ApplicationBuilder, CallbackQueryHandler, ContextTypes, CommandHandler, MessageHandler
+from telegram.ext import filters
 
 from gpt import ChatGptService
 from util import (load_message, send_text, send_image, show_main_menu,
@@ -7,7 +8,14 @@ from util import (load_message, send_text, send_image, show_main_menu,
 
 import credentials
 
+chat_states = {}
+gpt_services = {}
+
 async def start(update: Update, context: ContextTypes.DEFAULT_TYPE):
+
+    chat_states[update.effective_user.id] = "DEFAULT"
+    print(chat_states)
+
     text = load_message('main')
     await send_image(update, context, 'main')
     await send_text(update, context, text)
@@ -24,6 +32,10 @@ async def start(update: Update, context: ContextTypes.DEFAULT_TYPE):
 
 
 async def random(update: Update, context: ContextTypes.DEFAULT_TYPE):
+
+    chat_states[update.effective_user.id] = "RANDOM"
+    print(chat_states)
+
     await send_image(update, context, 'random')
     text = load_message('random')
     await send_text(update, context, text)
@@ -38,7 +50,10 @@ async def random(update: Update, context: ContextTypes.DEFAULT_TYPE):
 
 
 async def random_buttons_query_handler(update: Update, context: ContextTypes.DEFAULT_TYPE):
+    state = chat_states[update.effective_user.id]
     if not update.callback_query :
+        return
+    if state != "RANDOM":
         return
 
     if update.callback_query.data == "random_end":
@@ -46,6 +61,19 @@ async def random_buttons_query_handler(update: Update, context: ContextTypes.DEF
     elif update.callback_query.data == "random_more":
         await random(update, context)
 
+
+# Команда /gpt
+async def gpt(update: Update, context: ContextTypes.DEFAULT_TYPE):
+    chat_states[update.effective_user.id] = "GPT"
+    await send_image(update, context, "gpt")
+    await send_text(update, context, load_message("gpt"))
+    gpt_services[update.effective_user.id] = ChatGptService(credentials.GPT_API_KEY)
+
+
+async def plain_text_handler(update: Update, context: ContextTypes.DEFAULT_TYPE):
+    if chat_states[update.effective_user.id] == "GPT":
+        response = await gpt_services[update.effective_user.id].add_message(update.message.text)
+        await send_text(update, context, response)
 
 # Додаємо команду /talk
 async def talk(update: Update, context: ContextTypes.DEFAULT_TYPE):
@@ -110,14 +138,16 @@ chat_gpt = ChatGptService(credentials.GPT_API_KEY)
 app = ApplicationBuilder().token(credentials.TELEGRAM_TOKEN).build()
 
 # Зареєструвати обробник команди можна так:
-# app.add_handler(CommandHandler('command', handler_func))
 app.add_handler(CommandHandler('start', start))
 app.add_handler(CommandHandler('random', random))
 app.add_handler(CommandHandler('talk', talk))
+app.add_handler(CommandHandler('gpt', gpt))
+
+app.add_handler(MessageHandler(filters.TEXT, plain_text_handler))
+app.add_handler(MessageHandler(filters.TEXT & ~filters.COMMAND, talk_message_handler))
 
 # Зареєструвати обробник колбеку можна так:
 app.add_handler(CallbackQueryHandler(random_buttons_query_handler, pattern='^random_.*'))
 app.add_handler(CallbackQueryHandler(talk_buttons_query_handler, pattern='^talk_.*'))
 # app.add_handler(CallbackQueryHandler(default_callback_handler))
-app.add_handler(MessageHandler(filters.TEXT & ~filters.COMMAND, talk_message_handler))
 app.run_polling()
