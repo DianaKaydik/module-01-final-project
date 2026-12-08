@@ -11,6 +11,7 @@ import credentials
 
 chat_states = {}
 gpt_services = {}
+quiz_topics = {}
 
 async def start(update: Update, context: ContextTypes.DEFAULT_TYPE):
 
@@ -93,7 +94,7 @@ async def plain_text_handler(update: Update, context: ContextTypes.DEFAULT_TYPE)
             "talk_end": "Закінчити"
         })
 
-# Додаємо команду /talk
+# Команда /talk
 async def talk(update: Update, context: ContextTypes.DEFAULT_TYPE):
     chat_states[update.effective_user.id] = "TALK"
 
@@ -141,6 +142,22 @@ async def talk_buttons_query_handler(update: Update, context: ContextTypes.DEFAU
     await send_image(update, context, query)
 
 
+# Команда /quiz
+async def quiz(update: Update, context: ContextTypes.DEFAULT_TYPE):
+    chat_states[update.effective_user.id] = "QUIZ"
+
+    await send_image(update, context, 'quiz')
+    text = load_message('quiz')
+
+    await send_text_buttons(update, context, text, {
+        "quiz_prog": "Python \U0001F40D",
+        "quiz_math": "Математика \U0001F4D0",
+        "quiz_biology": "Біологія \U0001F9EC"
+    })
+
+
+
+
 chat_gpt = ChatGptService(credentials.GPT_API_KEY)
 app = ApplicationBuilder().token(credentials.TELEGRAM_TOKEN).build()
 
@@ -149,6 +166,7 @@ app.add_handler(CommandHandler('start', start))
 app.add_handler(CommandHandler('random', random))
 app.add_handler(CommandHandler('talk', talk))
 app.add_handler(CommandHandler('gpt', gpt))
+app.add_handler(CommandHandler('quiz', quiz))
 
 app.add_handler(MessageHandler(filters.TEXT & ~filters.COMMAND, plain_text_handler))
 
