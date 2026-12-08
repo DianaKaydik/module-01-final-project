@@ -1,6 +1,7 @@
 from telegram import Update
 from telegram.ext import ApplicationBuilder, CallbackQueryHandler, ContextTypes, CommandHandler, MessageHandler
 from telegram.ext import filters
+from telegram.constants import ChatAction
 
 from gpt import ChatGptService
 from util import (load_message, send_text, send_image, show_main_menu,
@@ -14,7 +15,6 @@ gpt_services = {}
 async def start(update: Update, context: ContextTypes.DEFAULT_TYPE):
 
     chat_states[update.effective_user.id] = "DEFAULT"
-    print(chat_states)
 
     text = load_message('main')
     await send_image(update, context, 'main')
@@ -34,7 +34,6 @@ async def start(update: Update, context: ContextTypes.DEFAULT_TYPE):
 async def random(update: Update, context: ContextTypes.DEFAULT_TYPE):
 
     chat_states[update.effective_user.id] = "RANDOM"
-    print(chat_states)
 
     await send_image(update, context, 'random')
     text = load_message('random')
@@ -71,14 +70,34 @@ async def gpt(update: Update, context: ContextTypes.DEFAULT_TYPE):
 
 
 async def plain_text_handler(update: Update, context: ContextTypes.DEFAULT_TYPE):
-    if chat_states[update.effective_user.id] == "GPT":
-        response = await gpt_services[update.effective_user.id].add_message(update.message.text)
+    user_id = update.effective_user.id
+    state = chat_states.get(user_id)
+
+    if state == "GPT":
+        await context.bot.send_chat_action(
+            chat_id=update.effective_chat.id,
+            action=ChatAction.TYPING
+        )
+
+        response = await gpt_services[user_id].add_message(update.message.text)
         await send_text(update, context, response)
+
+    elif state == "TALK":
+        await context.bot.send_chat_action(
+            chat_id=update.effective_chat.id,
+            action=ChatAction.TYPING
+        )
+
+        response = await gpt_services[user_id].add_message(update.message.text)
+        await send_text_buttons(update, context, response, {
+            "talk_end": "Закінчити"
+        })
 
 # Додаємо команду /talk
 async def talk(update: Update, context: ContextTypes.DEFAULT_TYPE):
-    await send_image(update, context, 'talk')
+    chat_states[update.effective_user.id] = "TALK"
 
+    await send_image(update, context, 'talk')
     text = load_message('talk')
 
     await send_text_buttons(update, context, text, {
@@ -99,7 +118,7 @@ async def talk_buttons_query_handler(update: Update, context: ContextTypes.DEFAU
     query = update.callback_query.data
 
     if query == "talk_end":
-        context.user_data['talk_active'] = False
+        chat_states[update.effective_user.id] = "DEFAULT"
         await start(update, context)
         return
 
@@ -116,23 +135,11 @@ async def talk_buttons_query_handler(update: Update, context: ContextTypes.DEFAU
     else:
         return
 
-    chat_gpt.set_prompt(prompt)
+    gpt_services[update.effective_user.id] = ChatGptService(credentials.GPT_API_KEY)
+    gpt_services[update.effective_user.id].set_prompt(prompt)
 
-    context.user_data['talk_active'] = True
     await send_image(update, context, query)
 
-
-async def talk_message_handler(update: Update, context: ContextTypes.DEFAULT_TYPE):
-    if not context.user_data.get('talk_active'):
-        return
-
-    user_message = update.message.text
-
-    answer = await chat_gpt.add_message(user_message)
-
-    await send_text_buttons(update, context, answer, {
-        "talk_end": "Закінчити"
-    })
 
 chat_gpt = ChatGptService(credentials.GPT_API_KEY)
 app = ApplicationBuilder().token(credentials.TELEGRAM_TOKEN).build()
@@ -143,8 +150,7 @@ app.add_handler(CommandHandler('random', random))
 app.add_handler(CommandHandler('talk', talk))
 app.add_handler(CommandHandler('gpt', gpt))
 
-app.add_handler(MessageHandler(filters.TEXT, plain_text_handler))
-app.add_handler(MessageHandler(filters.TEXT & ~filters.COMMAND, talk_message_handler))
+app.add_handler(MessageHandler(filters.TEXT & ~filters.COMMAND, plain_text_handler))
 
 # Зареєструвати обробник колбеку можна так:
 app.add_handler(CallbackQueryHandler(random_buttons_query_handler, pattern='^random_.*'))
