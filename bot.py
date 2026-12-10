@@ -94,6 +94,20 @@ async def plain_text_handler(update: Update, context: ContextTypes.DEFAULT_TYPE)
             "talk_end": "Закінчити"
         })
 
+    elif state == "QUIZ":
+        await context.bot.send_chat_action(
+            chat_id=update.effective_chat.id,
+            action=ChatAction.TYPING
+        )
+
+        response = await gpt_services[user_id].add_message(update.message.text)
+
+        await send_text_buttons(update, context, response, {
+            "quiz_more": "Ще питання \U0001F504",
+            "quiz_change": "Змінити тему \U0001F500",
+            "quiz_end": "Завершити \U0001F6AA"
+        })
+
 # Команда /talk
 async def talk(update: Update, context: ContextTypes.DEFAULT_TYPE):
     chat_states[update.effective_user.id] = "TALK"
@@ -156,7 +170,60 @@ async def quiz(update: Update, context: ContextTypes.DEFAULT_TYPE):
     })
 
 
+async def quiz_buttons_query_handler(update: Update, context: ContextTypes.DEFAULT_TYPE):
+    if not update.callback_query:
+        return
 
+    await update.callback_query.answer()
+
+    user_id = update.effective_user.id
+    query = update.callback_query.data
+
+    if chat_states.get(user_id) != "QUIZ":
+        return
+
+    if query == "quiz_more":
+        await context.bot.send_chat_action(
+            chat_id=update.effective_chat.id,
+            action=ChatAction.TYPING
+        )
+
+        response = await gpt_services[user_id].add_message("quiz_more")
+
+        await send_text_buttons(update, context, response, {
+            "quiz_more": "Ще питання \U0001F504",
+            "quiz_change": "Змінити тему \U0001F500",
+            "quiz_end": "Завершити \U0001F6AA"
+        })
+
+    elif query == "quiz_change":
+        await send_text_buttons(update, context, load_message("quiz"), {
+            "quiz_prog": "Python \U0001F40D",
+            "quiz_math": "Математика \U0001F4D0",
+            "quiz_biology": "Біологія \U0001F9EC"
+        })
+
+    elif query == "quiz_end":
+        await start(update, context)
+
+    elif query in ("quiz_prog", "quiz_math", "quiz_biology"):
+        quiz_topics[user_id] = query
+
+        gpt_services[user_id] = ChatGptService(credentials.GPT_API_KEY)
+        gpt_services[user_id].set_prompt(load_prompt("quiz"))
+
+        await context.bot.send_chat_action(
+            chat_id=update.effective_chat.id,
+            action=ChatAction.TYPING
+        )
+
+        response = await gpt_services[user_id].add_message(query)
+
+        await send_text_buttons(update, context, response, {
+            "quiz_more": "Ще питання \U0001F504",
+            "quiz_change": "Змінити тему \U0001F500",
+            "quiz_end": "Завершити \U0001F6AA"
+        })
 
 chat_gpt = ChatGptService(credentials.GPT_API_KEY)
 app = ApplicationBuilder().token(credentials.TELEGRAM_TOKEN).build()
@@ -173,5 +240,5 @@ app.add_handler(MessageHandler(filters.TEXT & ~filters.COMMAND, plain_text_handl
 # Зареєструвати обробник колбеку можна так:
 app.add_handler(CallbackQueryHandler(random_buttons_query_handler, pattern='^random_.*'))
 app.add_handler(CallbackQueryHandler(talk_buttons_query_handler, pattern='^talk_.*'))
-# app.add_handler(CallbackQueryHandler(default_callback_handler))
+app.add_handler(CallbackQueryHandler(quiz_buttons_query_handler, pattern='^quiz_.*'))
 app.run_polling()
