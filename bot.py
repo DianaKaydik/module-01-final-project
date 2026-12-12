@@ -25,13 +25,15 @@ async def start(update: Update, context: ContextTypes.DEFAULT_TYPE):
         'random': 'Дізнатися випадковий цікавий факт 🧠',
         'gpt': 'Задати питання чату GPT 🤖',
         'talk': 'Поговорити з відомою особистістю 👤',
-        'quiz': 'Взяти участь у квізі ❓'
+        'quiz': 'Взяти участь у квізі ❓',
+        'translate': 'Перекласти текст 🌐'
         # Додати команду в меню можна так:
         # 'command': 'button text'
 
     })
 
 
+# Команда /random
 async def random(update: Update, context: ContextTypes.DEFAULT_TYPE):
 
     chat_states[update.effective_user.id] = "RANDOM"
@@ -50,7 +52,7 @@ async def random(update: Update, context: ContextTypes.DEFAULT_TYPE):
 
 
 async def random_buttons_query_handler(update: Update, context: ContextTypes.DEFAULT_TYPE):
-    state = chat_states[update.effective_user.id]
+    state = chat_states.get(update.effective_user.id)
     if not update.callback_query :
         return
     if state != "RANDOM":
@@ -107,6 +109,41 @@ async def plain_text_handler(update: Update, context: ContextTypes.DEFAULT_TYPE)
             "quiz_change": "Змінити тему \U0001F500",
             "quiz_end": "Завершити \U0001F6AA"
         })
+
+    elif state == "TRANSLATE_ORIGINAL":
+        context.user_data["language_from"] = update.message.text
+
+        chat_states[user_id] = "TRANSLATE_TARGET"
+        await send_text(update, context, "На яку мову перекласти текст?")
+
+    elif state == "TRANSLATE_TARGET":
+        context.user_data["language_to"] = update.message.text
+
+        chat_states[user_id] = "TRANSLATE_TEXT"
+        await send_text(update, context, "Надішли текст, який потрібно перекласти.")
+
+    elif state == "TRANSLATE_TEXT":
+        context.user_data["text_to_translate"] = update.message.text
+
+        await context.bot.send_chat_action(
+            chat_id=update.effective_chat.id,
+            action=ChatAction.TYPING
+        )
+
+        translator = ChatGptService(credentials.GPT_API_KEY)
+
+        translator.set_prompt(load_prompt("translate"))
+
+        prompt = (
+            f"Original language: {context.user_data['language_from']}\n"
+            f"Target language: {context.user_data['language_to']}\n"
+            f"Text: {context.user_data['text_to_translate']}"
+        )
+
+        response = await translator.add_message(prompt)
+        await send_text(update, context, response)
+
+        chat_states[user_id] = "DEFAULT"
 
 # Команда /talk
 async def talk(update: Update, context: ContextTypes.DEFAULT_TYPE):
@@ -225,6 +262,16 @@ async def quiz_buttons_query_handler(update: Update, context: ContextTypes.DEFAU
             "quiz_end": "Завершити \U0001F6AA"
         })
 
+
+# Команда /translate
+async def translate(update: Update, context: ContextTypes.DEFAULT_TYPE):
+    chat_states[update.effective_user.id] = "TRANSLATE_ORIGINAL"
+
+    await send_text(update, context, "Якою мовою текст?")
+
+
+
+
 chat_gpt = ChatGptService(credentials.GPT_API_KEY)
 app = ApplicationBuilder().token(credentials.TELEGRAM_TOKEN).build()
 
@@ -234,6 +281,7 @@ app.add_handler(CommandHandler('random', random))
 app.add_handler(CommandHandler('talk', talk))
 app.add_handler(CommandHandler('gpt', gpt))
 app.add_handler(CommandHandler('quiz', quiz))
+app.add_handler(CommandHandler('translate', translate))
 
 app.add_handler(MessageHandler(filters.TEXT & ~filters.COMMAND, plain_text_handler))
 
