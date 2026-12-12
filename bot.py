@@ -12,6 +12,7 @@ import credentials
 chat_states = {}
 gpt_services = {}
 quiz_topics = {}
+recommend_services = {}
 
 async def start(update: Update, context: ContextTypes.DEFAULT_TYPE):
 
@@ -26,10 +27,8 @@ async def start(update: Update, context: ContextTypes.DEFAULT_TYPE):
         'gpt': 'Задати питання чату GPT 🤖',
         'talk': 'Поговорити з відомою особистістю 👤',
         'quiz': 'Взяти участь у квізі ❓',
-        'translate': 'Перекласти текст 🌐'
-        # Додати команду в меню можна так:
-        # 'command': 'button text'
-
+        'translate': 'Перекласти текст 🌐',
+        'recommend': 'Отримати рекомендації 💡'
     })
 
 
@@ -144,6 +143,25 @@ async def plain_text_handler(update: Update, context: ContextTypes.DEFAULT_TYPE)
         await send_text(update, context, response)
 
         chat_states[user_id] = "DEFAULT"
+
+    elif state == "RECOMMEND":
+        await context.bot.send_chat_action(
+            chat_id=update.effective_chat.id,
+            action=ChatAction.TYPING
+        )
+
+        recommend_services[user_id] = ChatGptService(credentials.GPT_API_KEY)
+        recommend_services[user_id].set_prompt(load_prompt("recommend"))
+
+        response = await recommend_services[user_id].add_message(update.message.text)
+
+        await send_text_buttons(update, context, response, {
+            "recommend_more": "Ще рекомендації \U0001F504",
+            "recommend_end": "Завершити \U0001F6AA"
+        })
+
+        chat_states[user_id] = "RECOMMEND"
+
 
 # Команда /talk
 async def talk(update: Update, context: ContextTypes.DEFAULT_TYPE):
@@ -270,6 +288,45 @@ async def translate(update: Update, context: ContextTypes.DEFAULT_TYPE):
     await send_text(update, context, "Якою мовою текст?")
 
 
+# Команда /recommend
+async def recommend(update: Update, context: ContextTypes.DEFAULT_TYPE):
+    chat_states[update.effective_user.id] = "RECOMMEND"
+
+    await send_text(update, context, "Що саме ти хочеш, щоб я тобі порекомендував?")
+
+
+async def recommend_buttons_query_handler(update: Update, context: ContextTypes.DEFAULT_TYPE):
+    if not update.callback_query:
+        return
+
+    await update.callback_query.answer()
+
+    user_id = update.effective_user.id
+    query = update.callback_query.data
+
+    if chat_states.get(user_id) != "RECOMMEND":
+        return
+
+    if query == "recommend_more":
+        await context.bot.send_chat_action(
+            chat_id=update.effective_chat.id,
+            action=ChatAction.TYPING
+        )
+
+        response = await recommend_services[user_id].add_message(
+            "Give me more recommendations."
+        )
+
+        await send_text_buttons(update, context, response, {
+            "recommend_more": "Ще рекомендації \U0001F504",
+            "recommend_end": "Завершити \U0001F6AA"
+        })
+
+    elif query == "recommend_end":
+        chat_states[user_id] = "DEFAULT"
+        recommend_services.pop(user_id, None)
+        await start(update, context)
+
 
 
 chat_gpt = ChatGptService(credentials.GPT_API_KEY)
@@ -282,6 +339,7 @@ app.add_handler(CommandHandler('talk', talk))
 app.add_handler(CommandHandler('gpt', gpt))
 app.add_handler(CommandHandler('quiz', quiz))
 app.add_handler(CommandHandler('translate', translate))
+app.add_handler(CommandHandler('recommend', recommend))
 
 app.add_handler(MessageHandler(filters.TEXT & ~filters.COMMAND, plain_text_handler))
 
@@ -289,4 +347,5 @@ app.add_handler(MessageHandler(filters.TEXT & ~filters.COMMAND, plain_text_handl
 app.add_handler(CallbackQueryHandler(random_buttons_query_handler, pattern='^random_.*'))
 app.add_handler(CallbackQueryHandler(talk_buttons_query_handler, pattern='^talk_.*'))
 app.add_handler(CallbackQueryHandler(quiz_buttons_query_handler, pattern='^quiz_.*'))
+app.add_handler(CallbackQueryHandler(recommend_buttons_query_handler, pattern='^recommend_.*'))
 app.run_polling()
